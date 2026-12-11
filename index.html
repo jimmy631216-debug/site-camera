@@ -901,26 +901,45 @@ async function startCam(){
   if(!window.isSecureContext){
     camFail("這個網址不是 https 開頭，瀏覽器不允許開相機。"); return;
   }
-  try {
-    cam.stream = await navigator.mediaDevices.getUserMedia({
-      video: {facingMode: {ideal: cam.facing}, width: {ideal: 2560}, height: {ideal: 1440}},
-      audio: false
-    });
-  } catch(e){
+  var tries = [
+    {video: {facingMode: {ideal: cam.facing}, width: {ideal: 2560}, height: {ideal: 1440}}, audio: false},
+    {video: {facingMode: cam.facing}, audio: false},
+    {video: true, audio: false}
+  ];
+  var lastErr = null;
+  for(var ti = 0; ti < tries.length; ti++){
+    try {
+      cam.stream = await navigator.mediaDevices.getUserMedia(tries[ti]);
+      lastErr = null;
+      break;
+    } catch(e){
+      lastErr = e;
+      if(e && e.name === "NotAllowedError") break;
+    }
+  }
+  if(lastErr){
+    var e = lastErr;
     var n = (e && e.name) || "";
+    var raw = '<div style="opacity:.75;font-size:12px;margin-top:6px">錯誤代號：' +
+              (n || "?") + (e && e.message ? " / " + String(e.message).slice(0, 80) : "") + '</div>';
     if(n === "NotAllowedError")
-      camFail("相機權限被擋住了。點網址列左邊的鎖頭（或設定圖示）→ 允許相機，再重新整理。");
+      camFail("相機權限被擋住了。點網址列左邊的圖示 → 權限 → 允許相機，再重新整理。" + raw);
     else if(n === "NotFoundError" || n === "OverconstrainedError")
-      camFail("找不到可用的相機。");
+      camFail("找不到可用的相機。" + raw);
     else if(n === "NotReadableError")
-      camFail("相機被別的 App 占著了，關掉那個 App 再試。");
+      camFail("相機被別的 App 或別的分頁占著了，全部關掉再試。" + raw);
     else
-      camFail("相機打不開：" + (n || (e && e.message) || "未知錯誤"));
+      camFail("相機打不開。" + raw);
     return;
   }
   v.srcObject = cam.stream;
   v.style.transform = (cam.facing === "user") ? "scaleX(-1)" : "none";
-  try { await v.play(); } catch(e){}
+  try { await v.play(); }
+  catch(e){
+    camFail("畫面播不出來（相機本身有開）。<div style=\"opacity:.75;font-size:12px;margin-top:6px\">" +
+            ((e && e.name) || "?") + "</div>");
+    return;
+  }
   cam.ready = true;
   $("#btnShoot").disabled = false;
   $("#camMsg").hidden = true;
