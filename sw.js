@@ -1,5 +1,5 @@
 /* 工地查驗相機 — 離線快取 */
-var CACHE = "sic-v1";
+var CACHE = "sic-v3";
 var ASSETS = ["./","./index.html","./manifest.webmanifest","./vendor/jszip.min.js","./icon-192.png","./icon-512.png"];
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(ASSETS); }).then(function(){ return self.skipWaiting(); }));
@@ -13,13 +13,18 @@ self.addEventListener("fetch", function(e){
   var req = e.request;
   if(req.method !== "GET") return;
   if(new URL(req.url).origin !== self.location.origin) return;
+  var u = new URL(req.url);
+  var wantFresh = (req.mode === "navigate") ||
+                  /\.(html|js|webmanifest)$/.test(u.pathname) ||
+                  /\/$/.test(u.pathname);
+  var hit = wantFresh ? fetch(req.url, {cache: "reload", credentials: "same-origin"}) : fetch(req);
   e.respondWith(
-    fetch(req).then(function(res){
+    hit.then(function(res){
       var copy = res.clone();
       caches.open(CACHE).then(function(c){ c.put(req, copy); }).catch(function(){});
       return res;
     }).catch(function(){
-      return caches.match(req).then(function(hit){ return hit || caches.match("./index.html"); });
+      return caches.match(req).then(function(cached){ return cached || caches.match("./index.html"); });
     })
   );
 });
