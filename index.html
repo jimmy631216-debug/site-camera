@@ -157,7 +157,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 .sheet-bar button{flex:1;background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
 .sheet-bar button.danger{color:#ffb4ae;border-color:#ffb4ae}
 
-.stage{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:3/4;margin-bottom:10px}
+.stage{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:3/4;margin:0 auto 10px;max-width:100%}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .stage.flash::after{content:"";position:absolute;inset:0;background:#fff;animation:fl .28s ease-out}
@@ -179,7 +179,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 <body>
 <div id="app">
   <header>
-    <div class="brand">工地查驗相機 <span class="vbadge">v3</span></div>
+    <div class="brand">工地查驗相機 <span class="vbadge">v4</span></div>
     <div class="proj-pick">
       <label for="projSel">案件</label>
       <select id="projSel"></select>
@@ -198,7 +198,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
       <div class="shootbar">
         <button class="shutter" id="btnShoot" aria-label="拍照"></button>
       </div>
-      <p class="hint"><b id="verTag">v3・兩欄版</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
+      <p class="hint"><b id="verTag">v4・兩欄版</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
 
       <div class="card">
         <h2>白板內容</h2>
@@ -909,12 +909,21 @@ function stopCam(){
   var v = $("#cam");
   if(v) v.srcObject = null;
 }
+function fitStage(){
+  var st = $("#stage");
+  if(!st) return;
+  var ar = state.camAR || 0.75;
+  // 留給標題、快門、底部分頁的空間，相機畫面最多吃到這裡
+  var avail = Math.max(220, Math.round((window.innerHeight || 700) * 0.48));
+  st.style.maxWidth = Math.round(avail * ar) + "px";
+}
 function syncCamSize(){
   var v = $("#cam");
   var vw = v.videoWidth, vh = v.videoHeight;
   if(vw && vh){
     state.camAR = vw / vh;
     $("#stage").style.aspectRatio = vw + " / " + vh;
+    fitStage();
     renderPreview();
   }
 }
@@ -1107,6 +1116,8 @@ async function init(){
   $("#btnShoot").addEventListener("click", shoot);
   $("#btnFlip").addEventListener("click", flipCam);
   $("#cam").addEventListener("loadedmetadata", syncCamSize);
+  window.addEventListener("resize", fitStage);
+  window.addEventListener("orientationchange", function(){ setTimeout(fitStage, 300); });
   $("#shDel").addEventListener("click", async function(){
     var s = state.sheetShot; if(!s) return;
     var btn = $("#shDel");
@@ -1133,6 +1144,7 @@ async function init(){
   showTab(location.hash.slice(1) || "shoot");
   try { await document.fonts.ready; renderPreview(); } catch(e){}
 
+  fitStage();
   startCam();
   if("serviceWorker" in navigator){
     window.addEventListener("load", function(){
