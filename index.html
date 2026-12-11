@@ -122,9 +122,12 @@ input[type=file].vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hi
 .daybar b{font-size:15px;font-variant-numeric:tabular-nums}
 .daybar span{font-size:12.5px;color:var(--ink-2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:9px}
-.thumb{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-2);padding:0;aspect-ratio:4/3}
-.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-2);padding:0;aspect-ratio:3/4;background:#11151a}
+.thumb img{width:100%;height:100%;object-fit:contain;display:block}
 .thumb .cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;font-size:11px;line-height:1.3;padding:14px 6px 5px;text-align:left}
+.rechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.rechead h2{margin:0}
+.rechead .primary{font-size:14px;padding:9px 14px;white-space:nowrap}
 .empty{text-align:center;color:var(--ink-2);font-size:14px;padding:34px 16px;border:1px dashed var(--line);border-radius:var(--r)}
 
 /* 案件 */
@@ -179,7 +182,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 <body>
 <div id="app">
   <header>
-    <div class="brand">工地查驗相機 <span class="vbadge">v7</span></div>
+    <div class="brand">工地查驗相機 <span class="vbadge">v8</span></div>
     <div class="proj-pick">
       <label for="projSel">案件</label>
       <select id="projSel"></select>
@@ -198,7 +201,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
       <div class="shootbar">
         <button class="shutter" id="btnShoot" aria-label="拍照"></button>
       </div>
-      <p class="hint"><b id="verTag">v7・連拍修正</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
+      <p class="hint"><b id="verTag">v8・匯出與縮圖</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
 
       <div class="card">
         <h2>白板內容</h2>
@@ -255,7 +258,10 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 
     <!-- 紀錄 -->
     <section class="view" id="v-records">
-      <h2 id="recTitle">查驗紀錄</h2>
+      <div class="rechead">
+        <h2 id="recTitle">查驗紀錄</h2>
+        <button class="primary js-export" id="btnExportRec">匯出 zip</button>
+      </div>
       <div id="recBody"></div>
     </section>
 
@@ -274,7 +280,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
       <div class="card" style="margin-top:14px">
         <h2>匯出目前案件</h2>
         <p class="hint" style="margin:0 0 12px">打包成一個 zip：白板版照片、原圖，外加一份查驗清單 CSV。</p>
-        <button class="primary" id="btnExport" style="width:100%">匯出 zip</button>
+        <button class="primary js-export" id="btnExport" style="width:100%">匯出 zip</button>
         <p class="hint" id="dlNote" hidden>這個瀏覽器不支援下載。</p>
       </div>
     </section>
@@ -845,8 +851,9 @@ async function exportZip(){
                         .sort(function(a, b){ return a.takenAt - b.takenAt; });
   if(!list.length){ toast("這個案件還沒有照片"); return; }
 
-  var btn = $("#btnExport");
-  btn.disabled = true; btn.textContent = "打包中…";
+  // 「案件」和「紀錄」兩頁各有一顆匯出鈕，一起改狀態
+  var btns = [].slice.call(document.querySelectorAll(".js-export"));
+  btns.forEach(function(b){ b.disabled = true; b.dataset.label = b.textContent; b.textContent = "打包中…"; });
   try {
     var zip = new JSZip();
     var root = zip.folder(safeName(p.name));
@@ -871,7 +878,7 @@ async function exportZip(){
   } catch(err){
     toast("匯出失敗：" + ((err && err.message) || "未知錯誤"));
   } finally {
-    btn.disabled = false; btn.textContent = "匯出 zip";
+    btns.forEach(function(b){ b.disabled = false; b.textContent = b.dataset.label || "匯出 zip"; });
   }
 }
 function downloadOne(){
@@ -1120,7 +1127,7 @@ async function init(){
     renderProjects(); renderRecords(); renderPreview();
     toast("已新增並切換到這個案件");
   });
-  $("#btnExport").addEventListener("click", exportZip);
+  document.querySelectorAll(".js-export").forEach(function(b){ b.addEventListener("click", exportZip); });
   $("#shBoard").addEventListener("click", function(){ state.sheetMode = "board"; showSheetImg(); });
   $("#shOrig").addEventListener("click", function(){ state.sheetMode = "orig"; showSheetImg(); });
   $("#shClose").addEventListener("click", closeSheet);
