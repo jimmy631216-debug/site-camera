@@ -422,7 +422,7 @@ function clipText(ctx, text, maxW){
 var FB = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
 
 function drawBoard(ctx, W, H, d, pos, size){
-  var frac = {sm:0.44, md:0.56, lg:0.70}[size] || 0.56;
+  var frac = {sm:0.52, md:0.66, lg:0.82}[size] || 0.66;
   var bw = Math.round(W * frac);
   bw = Math.max(bw, Math.min(360, Math.round(W * 0.9)));
   bw = Math.min(bw, W - Math.round(W * 0.06));
