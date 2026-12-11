@@ -179,7 +179,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 <body>
 <div id="app">
   <header>
-    <div class="brand">工地查驗相機 <span class="vbadge">v5</span></div>
+    <div class="brand">工地查驗相機 <span class="vbadge">v6</span></div>
     <div class="proj-pick">
       <label for="projSel">案件</label>
       <select id="projSel"></select>
@@ -198,7 +198,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
       <div class="shootbar">
         <button class="shutter" id="btnShoot" aria-label="拍照"></button>
       </div>
-      <p class="hint"><b id="verTag">v5・白板放大</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
+      <p class="hint"><b id="verTag">v6・欄位常駐</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
 
       <div class="card">
         <h2>白板內容</h2>
@@ -448,19 +448,12 @@ function drawBoard(ctx, W, H, d, pos, size){
   var labelW = Math.round(labelF * 2.7);
   var cellW  = Math.round((bw - padX * 2 - gap) / 2);
 
-  // 兩欄排：位置|工項、日期|檢驗，備註橫跨一整列
-  var A = [];
-  if(d.location) A.push(["位置", d.location]);
-  if(d.task)     A.push(["工項", d.task]);
-  var B = [["日期", fmtDateTime(d.takenAt)]];
-  if(d.inspector) B.push(["檢驗", d.inspector]);
-
-  var rows = [];
-  function pack(list){
-    if(list.length === 2) rows.push(list);
-    else if(list.length === 1) rows.push([list[0]]);
-  }
-  pack(A); pack(B);
+  // 兩欄排：位置|工項、日期|檢驗，備註橫跨一整列。沒填的欄位照樣畫格子，值留一條底線
+  var BLANK = "\u0000";
+  var rows = [
+    [["位置", d.location || BLANK], ["工項", d.task || BLANK]],
+    [["日期", fmtDateTime(d.takenAt)], ["檢驗", d.inspector || BLANK]]
+  ];
   if(d.note) rows.push([["備註", d.note]]);
 
   var bh = headH + rows.length * rowH + Math.round(rowH * 0.18);
@@ -507,9 +500,16 @@ function drawBoard(ctx, W, H, d, pos, size){
       ctx.font = "500 " + labelF + "px " + FB;
       ctx.fillText(r[c][0], cx, ry + rowH / 2);
 
-      ctx.fillStyle = "#14181d";
-      var txt = fitValue(ctx, r[c][1], cw - labelW, valueF);
-      ctx.fillText(txt, cx + labelW, ry + rowH / 2);
+      if(r[c][1] === BLANK){
+        // 沒填的欄位畫一條空白底線，讓白板欄位一直看得見
+        ctx.fillStyle = "#ccd2da";
+        ctx.fillRect(cx + labelW, ry + Math.round(rowH * 0.66),
+                     Math.round((cw - labelW) * 0.86), Math.max(1, Math.round(bw * 0.004)));
+      } else {
+        ctx.fillStyle = "#14181d";
+        var txt = fitValue(ctx, r[c][1], cw - labelW, valueF);
+        ctx.fillText(txt, cx + labelW, ry + rowH / 2);
+      }
     }
     if(!full){
       ctx.fillStyle = "#e2e5ea";
