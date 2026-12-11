@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>工地查驗相機</title>
+<meta name="description" content="工地查驗拍照工具：相機畫面上直接疊數位小白板，按快門就存檔。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#d1541a">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<script src="vendor/jszip.min.js" defer></script>
+<style>
+/* 版面：行動優先單欄 — 頂部案件列、中段捲動內容、底部三個分頁 */
+:root{
+  --bg:#f2f4f7;
+  --surface:#ffffff;
+  --surface-2:#e7ebf1;
+  --line:#d2d9e2;
+  --ink:#151a20;
+  --ink-2:#5c6775;
+  --accent:#d1541a;
+  --accent-ink:#ffffff;
+  --ok:#1c7a4c;
+  --danger:#b3261e;
+  --font-display:"Noto Serif TC",Georgia,"PMingLiU",serif;
+  --font-body:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+  --r:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111419;
+    --surface:#191e25;
+    --surface-2:#222932;
+    --line:#323b46;
+    --ink:#e7ecf2;
+    --ink-2:#95a2b1;
+    --accent:#ff7c40;
+    --accent-ink:#1a1206;
+    --ok:#4fbb86;
+    --danger:#ef7a72;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111419;
+  --surface:#191e25;
+  --surface-2:#222932;
+  --line:#323b46;
+  --ink:#e7ecf2;
+  --ink-2:#95a2b1;
+  --accent:#ff7c40;
+  --accent-ink:#1a1206;
+  --ok:#4fbb86;
+  --danger:#ef7a72;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font-body);font-size:16px;line-height:1.5;
+  -webkit-text-size-adjust:100%;
+}
+#app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto;background:var(--bg)}
+
+/* 頂部 */
+header{
+  flex:0 0 auto;background:var(--surface);border-bottom:1px solid var(--line);
+  padding:10px 16px calc(10px) 16px;display:flex;align-items:center;gap:12px;
+}
+.brand{font-family:var(--font-display);font-weight:700;font-size:18px;letter-spacing:.02em;white-space:nowrap}
+.proj-pick{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0}
+.proj-pick label{font-size:12px;color:var(--ink-2);white-space:nowrap}
+select,input,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+select{max-width:190px;text-overflow:ellipsis}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* 內容 */
+main{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:16px 16px 24px}
+.view{display:none}
+.view.on{display:block}
+h2{font-family:var(--font-display);font-size:17px;margin:0 0 10px;text-wrap:balance}
+.hint{font-size:13px;color:var(--ink-2);margin:6px 0 0}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.field{margin-bottom:11px}
+.field:last-child{margin-bottom:0}
+.field label{display:block;font-size:12.5px;color:var(--ink-2);margin-bottom:4px;font-weight:500}
+.row2{display:flex;gap:10px;flex-wrap:wrap}
+.row2>*{flex:1 1 150px;min-width:0}
+
+/* 預覽 */
+.preview-wrap{position:relative;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface-2)}
+.preview-wrap canvas{display:block;width:100%;height:auto}
+.ph-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:var(--ink-2);font-size:13px;text-align:center;padding:0 24px}
+
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1 1 auto;min-width:60px}
+button,.btn{
+  font:inherit;font-weight:500;cursor:pointer;color:var(--ink);
+  background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+}
+.btn{display:flex;align-items:center;justify-content:center;text-align:center;-webkit-tap-highlight-color:transparent;user-select:none}
+button:active,.btn:active{transform:translateY(1px)}
+button.sel{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button.primary,.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;font-size:17px;padding:14px}
+button.ghost{background:transparent}
+button.danger{color:var(--danger);border-color:var(--danger);background:transparent}
+button[disabled]{opacity:.45;cursor:not-allowed}
+.actions{display:flex;gap:10px;margin-top:14px}
+.actions>*{flex:1}
+input[type=file].vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+
+/* 紀錄 */
+.daygroup{margin-bottom:18px}
+.daybar{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;padding-bottom:5px;border-bottom:2px solid var(--accent)}
+.daybar b{font-size:15px;font-variant-numeric:tabular-nums}
+.daybar span{font-size:12.5px;color:var(--ink-2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:9px}
+.thumb{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-2);padding:0;aspect-ratio:4/3}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;font-size:11px;line-height:1.3;padding:14px 6px 5px;text-align:left}
+.empty{text-align:center;color:var(--ink-2);font-size:14px;padding:34px 16px;border:1px dashed var(--line);border-radius:var(--r)}
+
+/* 案件 */
+.plist{display:flex;flex-direction:column;gap:9px}
+.pitem{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.pitem .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.pitem .ct{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pitem button{padding:7px 10px;font-size:13px}
+
+/* 分頁列 */
+nav{
+  flex:0 0 auto;display:flex;background:var(--surface);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+nav button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 4px 12px;font-size:13px;color:var(--ink-2);font-weight:500}
+nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(--accent)}
+
+/* 大圖檢視 */
+.sheet{position:fixed;inset:0;background:rgba(10,12,15,.9);display:none;z-index:40;flex-direction:column}
+.sheet.on{display:flex}
+.sheet-top{display:flex;gap:8px;padding:12px;align-items:center}
+.sheet-top .sp{flex:1}
+.sheet-top button{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
+.sheet-top button.sel{background:#fff;color:#111;border-color:#fff}
+.sheet-img{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 12px}
+.sheet-img img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+.sheet-meta{color:#e9edf2;font-size:13px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));line-height:1.6}
+.sheet-meta .k{color:#9aa7b6;display:inline-block;min-width:56px}
+.sheet-bar{display:flex;gap:8px;padding:0 12px 12px}
+.sheet-bar button{flex:1;background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
+.sheet-bar button.danger{color:#ffb4ae;border-color:#ffb4ae}
+
+.stage{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:3/4;margin-bottom:10px}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.stage.flash::after{content:"";position:absolute;inset:0;background:#fff;animation:fl .28s ease-out}
+@keyframes fl{from{opacity:.85}to{opacity:0}}
+.cammsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;color:#e9edf2;font-size:14px;line-height:1.75;background:rgba(0,0,0,.6);gap:12px}
+.cammsg[hidden]{display:none}
+.cammsg button{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4)}
+.flip{position:absolute;right:10px;top:10px;width:42px;height:42px;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.35);font-size:19px;line-height:1;padding:0;z-index:2}
+.shootbar{display:flex;align-items:center;justify-content:center;gap:16px;margin:2px 0 14px}
+.shutter{width:74px;height:74px;border-radius:999px;background:var(--accent);border:4px solid var(--surface);outline:2px solid var(--accent);padding:0}
+.shutter:disabled{opacity:.45}
+.banner{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:88%;text-align:center}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">工地查驗相機</div>
+    <div class="proj-pick">
+      <label for="projSel">案件</label>
+      <select id="projSel"></select>
+    </div>
+  </header>
+
+  <main>
+    <!-- 拍攝 -->
+    <section class="view on" id="v-shoot">
+      <div class="stage" id="stage">
+        <video id="cam" playsinline autoplay muted></video>
+        <canvas id="ovl"></canvas>
+        <button class="flip" id="btnFlip" title="切換前後鑼頭" aria-label="切換前後鑼頭">⟳</button>
+        <div class="cammsg" id="camMsg">相機啟動中…</div>
+      </div>
+      <div class="shootbar">
+        <button class="shutter" id="btnShoot" aria-label="拍照"></button>
+      </div>
+      <p class="hint">畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
+
+      <div class="card">
+        <h2>白板內容</h2>
+        <div class="field">
+          <label for="f-loc">位置（樓層／構件）</label>
+          <input id="f-loc" placeholder="例：二樓 C3 柱">
+        </div>
+        <div class="field">
+          <label for="f-task">工項</label>
+          <input id="f-task" placeholder="例：澆置前查柱筋">
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-insp">檢驗人</label>
+            <input id="f-insp" placeholder="例：李志銘">
+          </div>
+          <div class="field">
+            <label for="f-note">備註（選填）</label>
+            <input id="f-note" placeholder="例：續接處已查">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>白板位置與大小</h2>
+        <div class="field">
+          <label>擺哪個角</label>
+          <div class="seg" id="posSeg">
+            <button data-pos="bl" class="sel">左下</button>
+            <button data-pos="br">右下</button>
+            <button data-pos="tl">左上</button>
+            <button data-pos="tr">右上</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>大小</label>
+          <div class="seg" id="sizeSeg">
+            <button data-size="sm">小</button>
+            <button data-size="md" class="sel">中</button>
+            <button data-size="lg">大</button>
+          </div>
+        </div>
+        <p class="hint">改完往上看相機畫面，白板會馬上跟著變。</p>
+      </div>
+
+      <div class="card">
+        <h2>匯入舊照片</h2>
+        <p class="hint" style="margin:0 0 10px">之前用手機相機 App 拍的，可以一次多選匯進來，一樣會疊白板；日期時間讀照片裡的實際拍攝時間。</p>
+        <label class="btn" for="fileCam" style="width:100%">選照片（可多選）</label>
+      </div>
+      <input class="vh" type="file" id="fileCam" accept="image/*" multiple>
+      <p class="hint">每按一次快門會同時存「原圖」和「疊白板版」兩張，之後都能切換回去看細節。照片存在這支手機裡，記得定期用「案件」頁匯出備份。</p>
+    </section>
+
+    <!-- 紀錄 -->
+    <section class="view" id="v-records">
+      <h2 id="recTitle">查驗紀錄</h2>
+      <div id="recBody"></div>
+    </section>
+
+    <!-- 案件 -->
+    <section class="view" id="v-projects">
+      <div class="card">
+        <h2>新增案件</h2>
+        <div class="field">
+          <label for="f-newproj">工程名稱</label>
+          <input id="f-newproj" placeholder="例：中山路集合住宅新建工程">
+        </div>
+        <button class="primary" id="btnAddProj" style="width:100%">新增</button>
+      </div>
+      <h2>所有案件</h2>
+      <div class="plist" id="projList"></div>
+      <div class="card" style="margin-top:14px">
+        <h2>匯出目前案件</h2>
+        <p class="hint" style="margin:0 0 12px">打包成一個 zip：白板版照片、原圖，外加一份查驗清單 CSV。</p>
+        <button class="primary" id="btnExport" style="width:100%">匯出 zip</button>
+        <p class="hint" id="dlNote" hidden>這個瀏覽器不支援下載。</p>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="on" data-tab="shoot">拍攝</button>
+    <button data-tab="records">紀錄</button>
+    <button data-tab="projects">案件</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="sheet-top">
+    <button id="shBoard" class="sel">白板版</button>
+    <button id="shOrig">原圖</button>
+    <div class="sp"></div>
+    <button id="shClose">關閉</button>
+  </div>
+  <div class="sheet-img"><img id="shImg" alt="查驗照片"></div>
+  <div class="sheet-meta" id="shMeta"></div>
+  <div class="sheet-bar">
+    <button id="shDl">下載這張</button>
+    <button id="shDel" class="danger">刪除</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- 小工具 ---------- */
+var $ = function(s){ return document.querySelector(s); };
+var toastT = null;
+function toast(msg){
+  var t = $("#toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastT);
+  toastT = setTimeout(function(){ t.classList.remove("on"); }, 2600);
+}
+function pad(n){ return n < 10 ? "0" + n : "" + n; }
+function fmtDateTime(ts){
+  var d = new Date(ts);
+  return d.getFullYear() + "/" + pad(d.getMonth()+1) + "/" + pad(d.getDate()) + " " +
+         pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function fmtDay(ts){
+  var d = new Date(ts);
+  return d.getFullYear() + "/" + pad(d.getMonth()+1) + "/" + pad(d.getDate());
+}
+function dayKey(ts){
+  var d = new Date(ts);
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+}
+function weekday(ts){
+  return "日一二三四五六".charAt(new Date(ts).getDay());
+}
+function safeName(s){
+  return String(s || "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/\s+/g, " ").trim().slice(0, 60) || "未命名";
+}
+function uid(){
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/* ---------- IndexedDB ---------- */
+var DB_NAME = "site-inspect-cam", DB_VER = 1, _db = null, storageOK = true;
+function openDB(){
+  return new Promise(function(res, rej){
+    var rq;
+    try { rq = indexedDB.open(DB_NAME, DB_VER); }
+    catch(e){ rej(e); return; }
+    rq.onupgradeneeded = function(){
+      var db = rq.result;
+      if(!db.objectStoreNames.contains("projects")) db.createObjectStore("projects", {keyPath:"id"});
+      if(!db.objectStoreNames.contains("shots")){
+        var st = db.createObjectStore("shots", {keyPath:"id"});
+        st.createIndex("byProject", "projectId");
+      }
+    };
+    rq.onsuccess = function(){ res(rq.result); };
+    rq.onerror = function(){ rej(rq.error); };
+  });
+}
+function tx(store, mode){ return _db.transaction(store, mode).objectStore(store); }
+function idbReq(r){
+  return new Promise(function(res, rej){
+    r.onsuccess = function(){ res(r.result); };
+    r.onerror = function(){ rej(r.error); };
+  });
+}
+function putRec(store, val){ return idbReq(tx(store, "readwrite").put(val)); }
+function delRec(store, key){ return idbReq(tx(store, "readwrite").delete(key)); }
+function allRecs(store){ return idbReq(tx(store, "readonly").getAll()); }
+
+/* ---------- 狀態 ---------- */
+var state = {
+  projects: [],
+  shots: [],
+  curProj: null,
+  pos: "bl",
+  size: "md",
+  camAR: 3/4,        // 相機畫面寬高比
+  lastPhoto: null,
+  sheetShot: null,
+  sheetMode: "board",
+  downloads: undefined
+};
+var PREFS = "sic-prefs";
+function loadPrefs(){
+  try {
+    var p = JSON.parse(localStorage.getItem(PREFS) || "{}");
+    if(p.pos) state.pos = p.pos;
+    if(p.size) state.size = p.size;
+    if(p.inspector) $("#f-insp").value = p.inspector;
+    if(p.curProj) state.curProj = p.curProj;
+  } catch(e){}
+}
+function savePrefs(){
+  try {
+    localStorage.setItem(PREFS, JSON.stringify({
+      pos: state.pos, size: state.size,
+      inspector: $("#f-insp").value, curProj: state.curProj
+    }));
+  } catch(e){}
+}
+
+/* ---------- 白板繪製 ---------- */
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+function clipText(ctx, text, maxW){
+  text = String(text == null ? "" : text);
+  if(ctx.measureText(text).width <= maxW) return text;
+  var t = text;
+  while(t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
+  return t + "…";
+}
+var FB = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
+
+function drawBoard(ctx, W, H, d, pos, size){
+  var frac = {sm:0.44, md:0.56, lg:0.70}[size] || 0.56;
+  var bw = Math.round(W * frac);
+  bw = Math.max(bw, Math.min(360, Math.round(W * 0.9)));
+  bw = Math.min(bw, W - Math.round(W * 0.06));
+
+  var padX   = Math.round(bw * 0.05);
+  var titleF = Math.round(bw * 0.054);
+  var labelF = Math.round(bw * 0.042);
+  var valueF = Math.round(bw * 0.056);
+  var rowH   = Math.round(valueF * 1.72);
+  var headH  = Math.round(titleF * 2.0);
+  var labelW = Math.round(bw * 0.20);
+
+  var rows = [];
+  if(d.location) rows.push(["位置", d.location]);
+  if(d.task)     rows.push(["工項", d.task]);
+  rows.push(["日期", fmtDateTime(d.takenAt)]);
+  if(d.inspector) rows.push(["檢驗", d.inspector]);
+  if(d.note)      rows.push(["備註", d.note]);
+
+  var bh = headH + rows.length * rowH + Math.round(rowH * 0.22);
+  var m  = Math.round(W * 0.028);
+  var x = m, y = H - bh - m;
+  if(pos === "tl"){ x = m;            y = m; }
+  if(pos === "tr"){ x = W - bw - m;   y = m; }
+  if(pos === "br"){ x = W - bw - m;   y = H - bh - m; }
+
+  ctx.save();
+  // 陰影讓白板在雜亂背景上讀得出來
+  ctx.shadowColor = "rgba(0,0,0,.45)";
+  ctx.shadowBlur = Math.round(bw * 0.035);
+  ctx.shadowOffsetY = Math.round(bw * 0.008);
+  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.022));
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.022));
+  ctx.clip();
+
+  // 標題列
+  ctx.fillStyle = "#c8470f";
+  ctx.fillRect(x, y, bw, headH);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 " + titleF + "px " + FB;
+  ctx.textBaseline = "middle";
+  ctx.fillText(clipText(ctx, d.project || "未指定案件", bw - padX * 2), x + padX, y + headH / 2);
+
+  // 資料列
+  var ry = y + headH;
+  for(var i = 0; i < rows.length; i++){
+    if(i > 0){
+      ctx.fillStyle = "#e2e5ea";
+      ctx.fillRect(x + padX, ry, bw - padX * 2, Math.max(1, Math.round(bw * 0.003)));
+    }
+    ctx.fillStyle = "#6b7480";
+    ctx.font = "500 " + labelF + "px " + FB;
+    ctx.fillText(rows[i][0], x + padX, ry + rowH / 2);
+
+    ctx.fillStyle = "#14181d";
+    ctx.font = "700 " + valueF + "px " + FB;
+    var vx = x + padX + labelW;
+    ctx.fillText(clipText(ctx, rows[i][1], bw - padX - labelW - padX), vx, ry + rowH / 2);
+    ry += rowH;
+  }
+  ctx.restore();
+
+  // 外框
+  ctx.strokeStyle = "rgba(0,0,0,.28)";
+  ctx.lineWidth = Math.max(1, Math.round(bw * 0.004));
+  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.022));
+  ctx.stroke();
+}
+
+function boardData(takenAt){
+  var p = state.projects.filter(function(x){ return x.id === state.curProj; })[0];
+  return {
+    project: p ? p.name : "",
+    location: $("#f-loc").value.trim(),
+    task: $("#f-task").value.trim(),
+    inspector: $("#f-insp").value.trim(),
+    note: $("#f-note").value.trim(),
+    takenAt: takenAt || Date.now()
+  };
+}
+
+/* ---------- 白板即時疊在相機畫面上 ---------- */
+function renderPreview(){
+  var cv = $("#ovl");
+  if(!cv) return;
+  var ctx = cv.getContext("2d");
+  var ar = state.camAR || 0.75;
+  var W = 900, H = Math.round(W / ar);
+  if(cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+  ctx.clearRect(0, 0, W, H);
+  drawBoard(ctx, W, H, boardData(), state.pos, state.size);
+}
+
+/* ---------- 拍照處理 ---------- */
+var MAXEDGE = 2400;
+function loadImage(file){
+  return new Promise(function(res, rej){
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function(){ res({img: img, url: url}); };
+    img.onerror = function(){ URL.revokeObjectURL(url); rej(new Error("讀不到這個影像檔")); };
+    img.src = url;
+  });
+}
+function canvasToBlob(cv, q){
+  return new Promise(function(res){ cv.toBlob(function(b){ res(b); }, "image/jpeg", q); });
+}
+/* ---------- 讀照片的實際拍攝時間 ---------- */
+function parseExifTime(dv){
+  if(dv.byteLength < 8 || dv.getUint16(0) !== 0xFFD8) return null;
+  var off = 2;
+  while(off + 4 <= dv.byteLength){
+    if(dv.getUint8(off) !== 0xFF) return null;
+    var marker = dv.getUint8(off + 1), size = dv.getUint16(off + 2);
+    if(marker === 0xDA || marker === 0xD9) return null;
+    if(marker === 0xE1 && off + 10 <= dv.byteLength && dv.getUint32(off + 4) === 0x45786966){
+      var tiff = off + 10;
+      if(tiff + 8 > dv.byteLength) return null;
+      var le = dv.getUint16(tiff) === 0x4949;
+      var g16 = function(q){ return dv.getUint16(q, le); };
+      var g32 = function(q){ return dv.getUint32(q, le); };
+      if(g16(tiff + 2) !== 0x002A) return null;
+      var find = function(ifd, tag){
+        if(ifd + 2 > dv.byteLength) return null;
+        var cnt = g16(ifd);
+        for(var i = 0; i < cnt; i++){
+          var e = ifd + 2 + i * 12;
+          if(e + 12 > dv.byteLength) break;
+          if(g16(e) === tag) return e;
+        }
+        return null;
+      };
+      var ifd0 = tiff + g32(tiff + 4);
+      var want = null, ptr = find(ifd0, 0x8769);
+      if(ptr) {
+        var ex = tiff + g32(ptr + 8);
+        want = find(ex, 0x9003) || find(ex, 0x9004);
+      }
+      if(!want) want = find(ifd0, 0x0132);
+      if(!want) return null;
+      var num = g32(want + 4);
+      var vp  = num > 4 ? tiff + g32(want + 8) : want + 8;
+      var txt = "";
+      for(var k = 0; k < Math.min(num, 20) && vp + k < dv.byteLength; k++){
+        var c = dv.getUint8(vp + k);
+        if(!c) break;
+        txt += String.fromCharCode(c);
+      }
+      var m = txt.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+      if(!m) return null;
+      var t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+      return isFinite(t) ? t : null;
+    }
+    if(size < 2) return null;
+    off += 2 + size;
+  }
+  return null;
+}
+function readShotTime(file){
+  return new Promise(function(res){
+    var fr = new FileReader();
+    fr.onerror = function(){ res(null); };
+    fr.onload  = function(){
+      var t = null;
+      try { t = parseExifTime(new DataView(fr.result)); } catch(e){ t = null; }
+      res(t);
+    };
+    try { fr.readAsArrayBuffer(file.slice(0, 262144)); } catch(e){ res(null); }
+  });
+}
+
+async function handleFile(file, quiet){
+  if(!file) return false;
+  if(!/^image\//.test(file.type)){ toast("這不是影像檔"); return false; }
+  var loaded;
+  try { loaded = await loadImage(file); }
+  catch(e){ toast(e.message); return false; }
+
+  var img = loaded.img;
+  var W = img.naturalWidth, H = img.naturalHeight;
+  var sc = Math.min(1, MAXEDGE / Math.max(W, H));
+  W = Math.round(W * sc); H = Math.round(H * sc);
+
+  var cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  var ctx = cv.getContext("2d");
+  ctx.drawImage(img, 0, 0, W, H);
+  var origBlob = await canvasToBlob(cv, 0.92);
+
+  var takenAt = await readShotTime(file);
+  if(!takenAt || takenAt > Date.now() + 86400000) takenAt = file.lastModified || Date.now();
+  var d = boardData(takenAt);
+  try { await document.fonts.ready; } catch(e){}
+  drawBoard(ctx, W, H, d, state.pos, state.size);
+  var boardBlob = await canvasToBlob(cv, 0.92);
+
+  URL.revokeObjectURL(loaded.url);
+
+  if(!storageOK){ toast("瀏覽器不給存檔，這張沒留下來"); return false; }
+  var rec = {
+    id: uid(), projectId: state.curProj,
+    location: d.location, task: d.task, inspector: d.inspector, note: d.note,
+    takenAt: takenAt, w: W, h: H, origBlob: origBlob, boardBlob: boardBlob
+  };
+  try { await putRec("shots", rec); }
+  catch(e){ toast("存檔失敗：手機空間可能不足"); return false; }
+  state.shots.push(rec);
+
+  renderRecords();
+  if(!quiet) toast("已存：" + (d.location || "未填位置"));
+  return true;
+}
+
+/* ---------- 紀錄 ---------- */
+var thumbUrls = [];
+function clearThumbs(){
+  thumbUrls.forEach(function(u){ URL.revokeObjectURL(u); });
+  thumbUrls = [];
+}
+function renderRecords(){
+  var body = $("#recBody");
+  clearThumbs();
+  body.innerHTML = "";
+  var p = state.projects.filter(function(x){ return x.id === state.curProj; })[0];
+  $("#recTitle").textContent = p ? p.name : "查驗紀錄";
+
+  var list = state.shots.filter(function(s){ return s.projectId === state.curProj; })
+                        .sort(function(a, b){ return b.takenAt - a.takenAt; });
+  if(!list.length){
+    var e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = storageOK ? "這個案件還沒有照片。到「拍攝」填好白板再拍一張。"
+                              : "這個瀏覽器不讓網頁存資料（可能是無痕模式），照片無法保存。";
+    body.appendChild(e);
+    return;
+  }
+  var groups = {}, order = [];
+  list.forEach(function(s){
+    var k = dayKey(s.takenAt);
+    if(!groups[k]){ groups[k] = []; order.push(k); }
+    groups[k].push(s);
+  });
+  order.forEach(function(k){
+    var arr = groups[k];
+    var wrap = document.createElement("div"); wrap.className = "daygroup";
+    var bar = document.createElement("div"); bar.className = "daybar";
+    var b = document.createElement("b"); b.textContent = fmtDay(arr[0].takenAt) + "（" + weekday(arr[0].takenAt) + "）";
+    var sp = document.createElement("span"); sp.textContent = arr.length + " 張";
+    bar.appendChild(b); bar.appendChild(sp); wrap.appendChild(bar);
+
+    var g = document.createElement("div"); g.className = "grid";
+    arr.forEach(function(s){
+      var btn = document.createElement("button"); btn.className = "thumb";
+      var url = URL.createObjectURL(s.boardBlob); thumbUrls.push(url);
+      var im = document.createElement("img"); im.src = url; im.alt = (s.location || "") + " " + (s.task || "");
+      var cap = document.createElement("div"); cap.className = "cap";
+      cap.textContent = (s.location || "未填位置") + (s.task ? "・" + s.task : "");
+      btn.appendChild(im); btn.appendChild(cap);
+      btn.addEventListener("click", function(){ openSheet(s); });
+      g.appendChild(btn);
+    });
+    wrap.appendChild(g); body.appendChild(wrap);
+  });
+}
+
+/* ---------- 大圖 ---------- */
+var sheetUrl = null;
+function showSheetImg(){
+  var s = state.sheetShot; if(!s) return;
+  if(sheetUrl) URL.revokeObjectURL(sheetUrl);
+  sheetUrl = URL.createObjectURL(state.sheetMode === "board" ? s.boardBlob : s.origBlob);
+  $("#shImg").src = sheetUrl;
+  $("#shBoard").classList.toggle("sel", state.sheetMode === "board");
+  $("#shOrig").classList.toggle("sel", state.sheetMode === "orig");
+}
+function openSheet(s){
+  state.sheetShot = s; state.sheetMode = "board";
+  showSheetImg();
+  var rows = [["位置", s.location], ["工項", s.task], ["檢驗", s.inspector], ["備註", s.note],
+              ["時間", fmtDateTime(s.takenAt)]];
+  var m = $("#shMeta"); m.innerHTML = "";
+  rows.forEach(function(r){
+    if(!r[1]) return;
+    var div = document.createElement("div");
+    var k = document.createElement("span"); k.className = "k"; k.textContent = r[0];
+    div.appendChild(k); div.appendChild(document.createTextNode(r[1]));
+    m.appendChild(div);
+  });
+  $("#sheet").classList.add("on");
+}
+function closeSheet(){
+  $("#sheet").classList.remove("on");
+  if(sheetUrl){ URL.revokeObjectURL(sheetUrl); sheetUrl = null; }
+  state.sheetShot = null;
+}
+
+/* ---------- 案件 ---------- */
+function renderProjects(){
+  var sel = $("#projSel"); sel.innerHTML = "";
+  state.projects.forEach(function(p){
+    var o = document.createElement("option");
+    o.value = p.id; o.textContent = p.name;
+    if(p.id === state.curProj) o.selected = true;
+    sel.appendChild(o);
+  });
+  var list = $("#projList"); list.innerHTML = "";
+  state.projects.forEach(function(p){
+    var n = state.shots.filter(function(s){ return s.projectId === p.id; }).length;
+    var it = document.createElement("div"); it.className = "pitem";
+    var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = p.name;
+    var ct = document.createElement("div"); ct.className = "ct"; ct.textContent = n + " 張";
+    var rn = document.createElement("button"); rn.textContent = "改名";
+    rn.addEventListener("click", function(){ renameProject(p); });
+    var dl = document.createElement("button"); dl.className = "danger"; dl.textContent = "刪除";
+    dl.addEventListener("click", function(){ deleteProject(p, n); });
+    it.appendChild(nm); it.appendChild(ct); it.appendChild(rn); it.appendChild(dl);
+    list.appendChild(it);
+  });
+}
+function renameProject(p){
+  var box = document.createElement("div");
+  // 沙箱沒有 prompt，用就地編輯
+  var inp = document.createElement("input");
+  inp.value = p.name;
+  var row = document.createElement("div"); row.className = "actions";
+  var ok = document.createElement("button"); ok.className = "primary"; ok.textContent = "儲存";
+  var no = document.createElement("button"); no.textContent = "取消";
+  row.appendChild(ok); row.appendChild(no);
+  box.className = "card"; box.appendChild(inp); box.appendChild(row);
+  var list = $("#projList"); list.innerHTML = ""; list.appendChild(box);
+  inp.focus();
+  no.addEventListener("click", renderProjects);
+  ok.addEventListener("click", async function(){
+    var v = inp.value.trim();
+    if(!v){ toast("名稱不能空白"); return; }
+    p.name = v;
+    try { await putRec("projects", {id: p.id, name: v, createdAt: p.createdAt}); } catch(e){}
+    renderProjects(); renderRecords(); renderPreview();
+    toast("已改名");
+  });
+}
+async function deleteProject(p, n){
+  if(p._confirm){
+    var mine = state.shots.filter(function(s){ return s.projectId === p.id; });
+    for(var i = 0; i < mine.length; i++){ try { await delRec("shots", mine[i].id); } catch(e){} }
+    state.shots = state.shots.filter(function(s){ return s.projectId !== p.id; });
+    try { await delRec("projects", p.id); } catch(e){}
+    state.projects = state.projects.filter(function(x){ return x.id !== p.id; });
+    if(!state.projects.length) await addProject("新案件");
+    if(state.curProj === p.id) state.curProj = state.projects[0].id;
+    savePrefs(); renderProjects(); renderRecords(); renderPreview();
+    toast("已刪除案件");
+    return;
+  }
+  p._confirm = true;
+  toast("再按一次「刪除」，會連同 " + n + " 張照片一起刪掉，無法復原");
+  setTimeout(function(){ p._confirm = false; }, 5000);
+}
+async function addProject(name){
+  var p = {id: uid(), name: name, createdAt: Date.now()};
+  state.projects.push(p);
+  state.curProj = p.id;
+  try { await putRec("projects", p); } catch(e){}
+  savePrefs();
+  return p;
+}
+
+/* ---------- 匯出 ---------- */
+function csvCell(v){
+  v = String(v == null ? "" : v);
+  return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+function saveBlob(blob, filename){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = filename; a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 20000);
+}
+async function exportZip(){
+  var p = state.projects.filter(function(x){ return x.id === state.curProj; })[0];
+  if(!p){ return; }
+  var list = state.shots.filter(function(s){ return s.projectId === p.id; })
+                        .sort(function(a, b){ return a.takenAt - b.takenAt; });
+  if(!list.length){ toast("這個案件還沒有照片"); return; }
+
+  var btn = $("#btnExport");
+  btn.disabled = true; btn.textContent = "打包中…";
+  try {
+    var zip = new JSZip();
+    var root = zip.folder(safeName(p.name));
+    var csv = ["拍攝日期,拍攝時間,位置,工項,檢驗人,備註,白板版檔名,原圖檔名"];
+    for(var i = 0; i < list.length; i++){
+      var s = list[i];
+      var d = new Date(s.takenAt);
+      var stamp = d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + "_" +
+                  pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+      var base = stamp + "_" + safeName(s.location || "未填位置") +
+                 (s.task ? "_" + safeName(s.task) : "");
+      var fb = base + ".jpg", fo = base + "_原圖.jpg";
+      root.folder("白板版").file(fb, s.boardBlob);
+      root.folder("原圖").file(fo, s.origBlob);
+      csv.push([fmtDay(s.takenAt), pad(d.getHours()) + ":" + pad(d.getMinutes()),
+                s.location, s.task, s.inspector, s.note, fb, fo].map(csvCell).join(","));
+    }
+    root.file("查驗清單.csv", "﻿" + csv.join("\r\n"));
+    var blob = await zip.generateAsync({type: "blob", compression: "STORE"});
+    saveBlob(blob, safeName(p.name) + "_查驗照片.zip");
+    toast("已匯出 " + list.length + " 張");
+  } catch(err){
+    toast("匯出失敗：" + ((err && err.message) || "未知錯誤"));
+  } finally {
+    btn.disabled = false; btn.textContent = "匯出 zip";
+  }
+}
+function downloadOne(){
+  var s = state.sheetShot;
+  if(!s) return;
+  var d = new Date(s.takenAt);
+  var stamp = d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + "_" + pad(d.getHours()) + pad(d.getMinutes());
+  var name = stamp + "_" + safeName(s.location || "未填位置") +
+             (state.sheetMode === "orig" ? "_原圖" : "") + ".jpg";
+  saveBlob(state.sheetMode === "board" ? s.boardBlob : s.origBlob, name);
+  toast("已下載");
+}
+
+/* ---------- 相機 ---------- */
+var cam = {stream: null, facing: "environment", ready: false};
+
+function camMsg(html){
+  var m = $("#camMsg");
+  m.innerHTML = html;
+  m.hidden = false;
+}
+function camFail(text){
+  cam.ready = false;
+  $("#btnShoot").disabled = true;
+  camMsg('<div>' + text + '</div><button type="button" id="btnRetryCam">再試一次</button>');
+  var r = $("#btnRetryCam");
+  if(r) r.addEventListener("click", function(){ startCam(); });
+}
+function stopCam(){
+  cam.ready = false;
+  if(cam.stream){
+    cam.stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} });
+    cam.stream = null;
+  }
+  var v = $("#cam");
+  if(v) v.srcObject = null;
+}
+function syncCamSize(){
+  var v = $("#cam");
+  var vw = v.videoWidth, vh = v.videoHeight;
+  if(vw && vh){
+    state.camAR = vw / vh;
+    $("#stage").style.aspectRatio = vw + " / " + vh;
+    renderPreview();
+  }
+}
+async function startCam(){
+  var v = $("#cam");
+  if(!v) return;
+  stopCam();
+  $("#btnShoot").disabled = true;
+  camMsg("相機啟動中…");
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    camFail("這個瀏覽器不支援相機。請改用 Chrome 或 Safari 開啟本頁。"); return;
+  }
+  if(!window.isSecureContext){
+    camFail("這個網址不是 https 開頭，瀏覽器不允許開相機。"); return;
+  }
+  try {
+    cam.stream = await navigator.mediaDevices.getUserMedia({
+      video: {facingMode: {ideal: cam.facing}, width: {ideal: 2560}, height: {ideal: 1440}},
+      audio: false
+    });
+  } catch(e){
+    var n = (e && e.name) || "";
+    if(n === "NotAllowedError")
+      camFail("相機權限被擋住了。點網址列左邊的鎖頭（或設定圖示）→ 允許相機，再重新整理。");
+    else if(n === "NotFoundError" || n === "OverconstrainedError")
+      camFail("找不到可用的相機。");
+    else if(n === "NotReadableError")
+      camFail("相機被別的 App 占著了，關掉那個 App 再試。");
+    else
+      camFail("相機打不開：" + (n || (e && e.message) || "未知錯誤"));
+    return;
+  }
+  v.srcObject = cam.stream;
+  v.style.transform = (cam.facing === "user") ? "scaleX(-1)" : "none";
+  try { await v.play(); } catch(e){}
+  cam.ready = true;
+  $("#btnShoot").disabled = false;
+  $("#camMsg").hidden = true;
+  syncCamSize();
+}
+function flipCam(){
+  cam.facing = (cam.facing === "environment") ? "user" : "environment";
+  startCam();
+}
+async function shoot(){
+  var v = $("#cam");
+  if(!cam.ready || !v.videoWidth){ toast("相機還沒準備好"); return; }
+  if(!storageOK){ toast("瀏覽器不讓存檔，這張沒留下來"); return; }
+  var btn = $("#btnShoot");
+  btn.disabled = true;
+  try {
+    var vw = v.videoWidth, vh = v.videoHeight;
+    var sc = Math.min(1, MAXEDGE / Math.max(vw, vh));
+    var W = Math.round(vw * sc), H = Math.round(vh * sc);
+    var cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    var ctx = cv.getContext("2d");
+    if(cam.facing === "user"){ ctx.translate(W, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(v, 0, 0, W, H);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    var origBlob = await canvasToBlob(cv, 0.92);
+    var takenAt = Date.now();
+    var d = boardData(takenAt);
+    try { await document.fonts.ready; } catch(e){}
+    drawBoard(ctx, W, H, d, state.pos, state.size);
+    var boardBlob = await canvasToBlob(cv, 0.92);
+    var rec = {
+      id: uid(), projectId: state.curProj,
+      location: d.location, task: d.task, inspector: d.inspector, note: d.note,
+      takenAt: takenAt, w: W, h: H, origBlob: origBlob, boardBlob: boardBlob
+    };
+    await putRec("shots", rec);
+    state.shots.push(rec);
+    renderRecords();
+    var st = $("#stage");
+    st.classList.remove("flash"); void st.offsetWidth; st.classList.add("flash");
+    toast("已存：" + (d.location || "未填位置"));
+  } catch(e){
+    toast("存檔失敗：" + ((e && e.message) || "手機空間可能不足"));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------- 分頁 ---------- */
+var TABS = ["shoot", "records", "projects"];
+function showTab(t){
+  if(TABS.indexOf(t) < 0) t = "shoot";
+  TABS.forEach(function(x){ $("#v-" + x).classList.toggle("on", x === t); });
+  document.querySelectorAll("nav button").forEach(function(b){
+    b.classList.toggle("on", b.dataset.tab === t);
+  });
+  if(t === "shoot"){ if(!cam.ready) startCam(); } else { stopCam(); }
+  if(t === "records") renderRecords();
+  if(t === "projects") renderProjects();
+  if(location.hash.slice(1) !== t) history.replaceState(null, "", "#" + t);
+}
+
+/* ---------- 啟動 ---------- */
+async function init(){
+  try {
+    _db = await openDB();
+    state.projects = await allRecs("projects");
+    state.shots = await allRecs("shots");
+  } catch(e){
+    storageOK = false;
+    var b = document.createElement("div");
+    b.className = "banner";
+    b.textContent = "這個瀏覽器不讓網頁存資料（常見於無痕模式）。可以試拍、看合成效果，但關掉就不會留下。";
+    $("#v-shoot").prepend(b);
+  }
+
+  loadPrefs();
+
+  if(!state.projects.length){
+    await addProject("中山路集合住宅新建工程");
+    $("#f-loc").value = "二樓 C3 柱";
+    $("#f-task").value = "澆置前查柱筋";
+  }
+  if(!state.projects.some(function(p){ return p.id === state.curProj; })){
+    state.curProj = state.projects[0].id;
+  }
+
+  document.querySelectorAll("#posSeg button").forEach(function(b){
+    b.classList.toggle("sel", b.dataset.pos === state.pos);
+    b.addEventListener("click", function(){
+      state.pos = b.dataset.pos;
+      document.querySelectorAll("#posSeg button").forEach(function(o){ o.classList.remove("sel"); });
+      b.classList.add("sel"); savePrefs(); renderPreview();
+    });
+  });
+  document.querySelectorAll("#sizeSeg button").forEach(function(b){
+    b.classList.toggle("sel", b.dataset.size === state.size);
+    b.addEventListener("click", function(){
+      state.size = b.dataset.size;
+      document.querySelectorAll("#sizeSeg button").forEach(function(o){ o.classList.remove("sel"); });
+      b.classList.add("sel"); savePrefs(); renderPreview();
+    });
+  });
+  ["#f-loc", "#f-task", "#f-insp", "#f-note"].forEach(function(s){
+    $(s).addEventListener("input", function(){ savePrefs(); renderPreview(); });
+  });
+  $("#projSel").addEventListener("change", function(e){
+    state.curProj = e.target.value; savePrefs();
+    renderPreview(); renderRecords();
+  });
+  $("#fileCam").addEventListener("change", async function(e){
+    var files = Array.prototype.slice.call(e.target.files || []);
+    e.target.value = "";
+    if(!files.length) return;
+    if(files.length > 1) toast("處理中，共 " + files.length + " 張…");
+    var ok = 0;
+    for(var i = 0; i < files.length; i++){
+      if(await handleFile(files[i], files.length > 1)) ok++;
+    }
+    if(files.length > 1) toast("存好 " + ok + " 張");
+  });
+  $("#btnAddProj").addEventListener("click", async function(){
+    var v = $("#f-newproj").value.trim();
+    if(!v){ toast("先填工程名稱"); return; }
+    await addProject(v);
+    $("#f-newproj").value = "";
+    renderProjects(); renderRecords(); renderPreview();
+    toast("已新增並切換到這個案件");
+  });
+  $("#btnExport").addEventListener("click", exportZip);
+  $("#shBoard").addEventListener("click", function(){ state.sheetMode = "board"; showSheetImg(); });
+  $("#shOrig").addEventListener("click", function(){ state.sheetMode = "orig"; showSheetImg(); });
+  $("#shClose").addEventListener("click", closeSheet);
+  $("#shDl").addEventListener("click", downloadOne);
+  $("#btnShoot").addEventListener("click", shoot);
+  $("#btnFlip").addEventListener("click", flipCam);
+  $("#cam").addEventListener("loadedmetadata", syncCamSize);
+  $("#shDel").addEventListener("click", async function(){
+    var s = state.sheetShot; if(!s) return;
+    var btn = $("#shDel");
+    if(btn.dataset.armed !== "1"){
+      btn.dataset.armed = "1"; btn.textContent = "確定刪除？";
+      setTimeout(function(){ btn.dataset.armed = ""; btn.textContent = "刪除"; }, 5000);
+      return;
+    }
+    try { await delRec("shots", s.id); } catch(e){}
+    state.shots = state.shots.filter(function(x){ return x.id !== s.id; });
+    btn.dataset.armed = ""; btn.textContent = "刪除";
+    closeSheet(); renderRecords(); toast("已刪除");
+  });
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape" && $("#sheet").classList.contains("on")) closeSheet();
+  });
+  document.querySelectorAll("nav button").forEach(function(b){
+    b.addEventListener("click", function(){ showTab(b.dataset.tab); });
+  });
+  window.addEventListener("hashchange", function(){ showTab(location.hash.slice(1)); });
+
+  renderProjects();
+  renderPreview();
+  showTab(location.hash.slice(1) || "shoot");
+  try { await document.fonts.ready; renderPreview(); } catch(e){}
+
+  startCam();
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden) stopCam();
+    else if($("#v-shoot").classList.contains("on") && !cam.ready) startCam();
+  });
+}
+init();
+})();
+</script>
+</body>
+</html>
