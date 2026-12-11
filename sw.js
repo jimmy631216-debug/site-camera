@@ -1,5 +1,5 @@
 /* 工地查驗相機 — 離線快取 */
-var CACHE = "sic-v3";
+var CACHE = "sic-v4";
 var ASSETS = ["./","./index.html","./manifest.webmanifest","./vendor/jszip.min.js","./icon-192.png","./icon-512.png"];
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(ASSETS); }).then(function(){ return self.skipWaiting(); }));

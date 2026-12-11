@@ -179,7 +179,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 <body>
 <div id="app">
   <header>
-    <div class="brand">工地查驗相機 <span class="vbadge">v4</span></div>
+    <div class="brand">工地查驗相機 <span class="vbadge">v5</span></div>
     <div class="proj-pick">
       <label for="projSel">案件</label>
       <select id="projSel"></select>
@@ -198,7 +198,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
       <div class="shootbar">
         <button class="shutter" id="btnShoot" aria-label="拍照"></button>
       </div>
-      <p class="hint"><b id="verTag">v4・兩欄版</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
+      <p class="hint"><b id="verTag">v5・白板放大</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
 
       <div class="card">
         <h2>白板內容</h2>
@@ -433,16 +433,16 @@ function fitValue(ctx, text, maxW, baseF){
 }
 
 function drawBoard(ctx, W, H, d, pos, size){
-  var frac = {sm:0.58, md:0.74, lg:0.90}[size] || 0.74;
+  var frac = {sm:0.66, md:0.84, lg:0.96}[size] || 0.84;
   var bw = Math.round(W * frac);
   bw = Math.max(bw, Math.min(420, Math.round(W * 0.92)));
-  bw = Math.min(bw, W - Math.round(W * 0.05));
+  bw = Math.min(bw, W - Math.round(W * 0.04));
 
-  var padX   = Math.round(bw * 0.042);
-  var titleF = Math.round(bw * 0.050);
-  var labelF = Math.round(bw * 0.030);
-  var valueF = Math.round(bw * 0.050);
-  var rowH   = Math.round(valueF * 1.90);
+  var padX   = Math.round(bw * 0.040);
+  var titleF = Math.round(bw * 0.054);
+  var labelF = Math.round(bw * 0.032);
+  var valueF = Math.round(bw * 0.056);
+  var rowH   = Math.round(valueF * 1.80);
   var headH  = Math.round(titleF * 2.0);
   var gap    = Math.round(bw * 0.030);
   var labelW = Math.round(labelF * 2.7);
@@ -543,7 +543,7 @@ function renderPreview(){
   var cv = $("#ovl");
   if(!cv) return;
   var ctx = cv.getContext("2d");
-  var ar = state.camAR || 0.75;
+  var ar = (typeof viewAR === "function") ? viewAR() : (state.camAR || 0.75);
   var W = 900, H = Math.round(W / ar);
   if(cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
   ctx.clearRect(0, 0, W, H);
@@ -909,20 +909,27 @@ function stopCam(){
   var v = $("#cam");
   if(v) v.srcObject = null;
 }
+// 實際顯示（也就是存檔）的畫面比例：比 3:4 更窄的鏡頭上下裁掉，畫面才吃得滿寬度
+function viewAR(){
+  var ar = state.camAR || 0.75;
+  if(!isFinite(ar) || ar <= 0) ar = 0.75;
+  return Math.max(ar, 0.75);
+}
 function fitStage(){
   var st = $("#stage");
   if(!st) return;
-  var ar = state.camAR || 0.75;
+  var ar = viewAR();
   // 留給標題、快門、底部分頁的空間，相機畫面最多吃到這裡
-  var avail = Math.max(220, Math.round((window.innerHeight || 700) * 0.48));
-  st.style.maxWidth = Math.round(avail * ar) + "px";
+  var availH = Math.max(220, Math.round((window.innerHeight || 700) * 0.56));
+  var availW = (st.parentNode && st.parentNode.clientWidth) || window.innerWidth || 360;
+  st.style.aspectRatio = String(ar);
+  st.style.maxWidth = Math.min(availW, Math.round(availH * ar)) + "px";
 }
 function syncCamSize(){
   var v = $("#cam");
   var vw = v.videoWidth, vh = v.videoHeight;
   if(vw && vh){
     state.camAR = vw / vh;
-    $("#stage").style.aspectRatio = vw + " / " + vh;
     fitStage();
     renderPreview();
   }
@@ -995,13 +1002,18 @@ async function shoot(){
   btn.disabled = true;
   try {
     var vw = v.videoWidth, vh = v.videoHeight;
-    var sc = Math.min(1, MAXEDGE / Math.max(vw, vh));
-    var W = Math.round(vw * sc), H = Math.round(vh * sc);
+    // 跟畫面上看到的一樣：照顯示比例從鏡頭畫面正中裁一塊
+    var ar = viewAR();
+    var sx = 0, sy = 0, sw = vw, sh = vh;
+    if(vw / vh > ar){ sw = Math.round(vh * ar); sx = Math.round((vw - sw) / 2); }
+    else { sh = Math.round(vw / ar); sy = Math.round((vh - sh) / 2); }
+    var sc = Math.min(1, MAXEDGE / Math.max(sw, sh));
+    var W = Math.round(sw * sc), H = Math.round(sh * sc);
     var cv = document.createElement("canvas");
     cv.width = W; cv.height = H;
     var ctx = cv.getContext("2d");
     if(cam.facing === "user"){ ctx.translate(W, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(v, 0, 0, W, H);
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, W, H);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     var origBlob = await canvasToBlob(cv, 0.92);
     var takenAt = Date.now();
