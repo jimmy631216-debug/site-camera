@@ -160,7 +160,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 .stage{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:3/4;margin:0 auto 10px;max-width:100%}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-.stage.flash::after{content:"";position:absolute;inset:0;background:#fff;animation:fl .28s ease-out}
+.stage.flash::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;animation:fl .28s ease-out}
 @keyframes fl{from{opacity:.85}to{opacity:0}}
 .cammsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;color:#e9edf2;font-size:14px;line-height:1.75;background:rgba(0,0,0,.6);gap:12px}
 .cammsg[hidden]{display:none}
@@ -179,7 +179,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
 <body>
 <div id="app">
   <header>
-    <div class="brand">工地查驗相機 <span class="vbadge">v6</span></div>
+    <div class="brand">工地查驗相機 <span class="vbadge">v7</span></div>
     <div class="proj-pick">
       <label for="projSel">案件</label>
       <select id="projSel"></select>
@@ -198,7 +198,7 @@ nav button.on{color:var(--accent);font-weight:700;box-shadow:inset 0 2px 0 var(-
       <div class="shootbar">
         <button class="shutter" id="btnShoot" aria-label="拍照"></button>
       </div>
-      <p class="hint"><b id="verTag">v6・欄位常駐</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
+      <p class="hint"><b id="verTag">v7・連拍修正</b>｜畫面上看到的白板，就是存下來的樣子。按快門直接存，欄位不會清掉，同一個位置可以連拍。</p>
 
       <div class="card">
         <h2>白板內容</h2>
@@ -1030,7 +1030,7 @@ async function shoot(){
     state.shots.push(rec);
     renderRecords();
     var st = $("#stage");
-    st.classList.remove("flash"); void st.offsetWidth; st.classList.add("flash");
+    st.classList.remove("flash"); void st.offsetWidth; st.classList.add("flash"); setTimeout(function(){ st.classList.remove("flash"); }, 450);
     toast("已存：" + (d.location || "未填位置"));
   } catch(e){
     toast("存檔失敗：" + ((e && e.message) || "手機空間可能不足"));
