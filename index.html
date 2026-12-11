@@ -421,49 +421,67 @@ function clipText(ctx, text, maxW){
 }
 var FB = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
 
-function drawBoard(ctx, W, H, d, pos, size){
-  var frac = {sm:0.52, md:0.66, lg:0.82}[size] || 0.66;
-  var bw = Math.round(W * frac);
-  bw = Math.max(bw, Math.min(360, Math.round(W * 0.9)));
-  bw = Math.min(bw, W - Math.round(W * 0.06));
+function fitValue(ctx, text, maxW, baseF){
+  var f = baseF;
+  ctx.font = "700 " + f + "px " + FB;
+  while(f > Math.round(baseF * 0.72) && ctx.measureText(text).width > maxW){
+    f -= Math.max(1, Math.round(baseF * 0.04));
+    ctx.font = "700 " + f + "px " + FB;
+  }
+  return clipText(ctx, text, maxW);
+}
 
-  var padX   = Math.round(bw * 0.05);
-  var titleF = Math.round(bw * 0.054);
-  var labelF = Math.round(bw * 0.042);
-  var valueF = Math.round(bw * 0.056);
-  var rowH   = Math.round(valueF * 1.72);
+function drawBoard(ctx, W, H, d, pos, size){
+  var frac = {sm:0.58, md:0.74, lg:0.90}[size] || 0.74;
+  var bw = Math.round(W * frac);
+  bw = Math.max(bw, Math.min(420, Math.round(W * 0.92)));
+  bw = Math.min(bw, W - Math.round(W * 0.05));
+
+  var padX   = Math.round(bw * 0.042);
+  var titleF = Math.round(bw * 0.050);
+  var labelF = Math.round(bw * 0.030);
+  var valueF = Math.round(bw * 0.050);
+  var rowH   = Math.round(valueF * 1.90);
   var headH  = Math.round(titleF * 2.0);
-  var labelW = Math.round(bw * 0.20);
+  var gap    = Math.round(bw * 0.030);
+  var labelW = Math.round(labelF * 2.7);
+  var cellW  = Math.round((bw - padX * 2 - gap) / 2);
+
+  // 兩欄排：位置|工項、日期|檢驗，備註橫跨一整列
+  var A = [];
+  if(d.location) A.push(["位置", d.location]);
+  if(d.task)     A.push(["工項", d.task]);
+  var B = [["日期", fmtDateTime(d.takenAt)]];
+  if(d.inspector) B.push(["檢驗", d.inspector]);
 
   var rows = [];
-  if(d.location) rows.push(["位置", d.location]);
-  if(d.task)     rows.push(["工項", d.task]);
-  rows.push(["日期", fmtDateTime(d.takenAt)]);
-  if(d.inspector) rows.push(["檢驗", d.inspector]);
-  if(d.note)      rows.push(["備註", d.note]);
+  function pack(list){
+    if(list.length === 2) rows.push(list);
+    else if(list.length === 1) rows.push([list[0]]);
+  }
+  pack(A); pack(B);
+  if(d.note) rows.push([["備註", d.note]]);
 
-  var bh = headH + rows.length * rowH + Math.round(rowH * 0.22);
-  var m  = Math.round(W * 0.028);
+  var bh = headH + rows.length * rowH + Math.round(rowH * 0.18);
+  var m  = Math.round(W * 0.025);
   var x = m, y = H - bh - m;
-  if(pos === "tl"){ x = m;            y = m; }
-  if(pos === "tr"){ x = W - bw - m;   y = m; }
-  if(pos === "br"){ x = W - bw - m;   y = H - bh - m; }
+  if(pos === "tl"){ x = m;          y = m; }
+  if(pos === "tr"){ x = W - bw - m; y = m; }
+  if(pos === "br"){ x = W - bw - m; y = H - bh - m; }
 
   ctx.save();
-  // 陰影讓白板在雜亂背景上讀得出來
   ctx.shadowColor = "rgba(0,0,0,.45)";
-  ctx.shadowBlur = Math.round(bw * 0.035);
-  ctx.shadowOffsetY = Math.round(bw * 0.008);
-  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.022));
+  ctx.shadowBlur = Math.round(bw * 0.030);
+  ctx.shadowOffsetY = Math.round(bw * 0.007);
+  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.020));
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.022));
+  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.020));
   ctx.clip();
 
-  // 標題列
   ctx.fillStyle = "#c8470f";
   ctx.fillRect(x, y, bw, headH);
   ctx.fillStyle = "#ffffff";
@@ -471,29 +489,39 @@ function drawBoard(ctx, W, H, d, pos, size){
   ctx.textBaseline = "middle";
   ctx.fillText(clipText(ctx, d.project || "未指定案件", bw - padX * 2), x + padX, y + headH / 2);
 
-  // 資料列
+  var hair = Math.max(1, Math.round(bw * 0.0028));
   var ry = y + headH;
   for(var i = 0; i < rows.length; i++){
+    var r = rows[i];
     if(i > 0){
       ctx.fillStyle = "#e2e5ea";
-      ctx.fillRect(x + padX, ry, bw - padX * 2, Math.max(1, Math.round(bw * 0.003)));
+      ctx.fillRect(x + padX, ry, bw - padX * 2, hair);
     }
-    ctx.fillStyle = "#6b7480";
-    ctx.font = "500 " + labelF + "px " + FB;
-    ctx.fillText(rows[i][0], x + padX, ry + rowH / 2);
+    var full = (r.length === 1);
+    for(var c = 0; c < r.length; c++){
+      var cx = x + padX + (full ? 0 : c * (cellW + gap));
+      var cw = full ? (bw - padX * 2) : cellW;
 
-    ctx.fillStyle = "#14181d";
-    ctx.font = "700 " + valueF + "px " + FB;
-    var vx = x + padX + labelW;
-    ctx.fillText(clipText(ctx, rows[i][1], bw - padX - labelW - padX), vx, ry + rowH / 2);
+      ctx.fillStyle = "#6b7480";
+      ctx.font = "500 " + labelF + "px " + FB;
+      ctx.fillText(r[c][0], cx, ry + rowH / 2);
+
+      ctx.fillStyle = "#14181d";
+      var txt = fitValue(ctx, r[c][1], cw - labelW, valueF);
+      ctx.fillText(txt, cx + labelW, ry + rowH / 2);
+    }
+    if(!full){
+      ctx.fillStyle = "#e2e5ea";
+      ctx.fillRect(x + padX + cellW + Math.round(gap / 2) - Math.round(hair / 2),
+                   ry + Math.round(rowH * 0.18), hair, Math.round(rowH * 0.64));
+    }
     ry += rowH;
   }
   ctx.restore();
 
-  // 外框
   ctx.strokeStyle = "rgba(0,0,0,.28)";
-  ctx.lineWidth = Math.max(1, Math.round(bw * 0.004));
-  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.022));
+  ctx.lineWidth = Math.max(1, Math.round(bw * 0.0035));
+  roundRect(ctx, x, y, bw, bh, Math.round(bw * 0.020));
   ctx.stroke();
 }
 
